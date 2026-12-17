@@ -778,14 +778,29 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   `euthyna@0.11.1` installed and was then refused at profile startup — the exact shape the 0.2.0
   entry above records, one minor later. The warning is not an error and not a crash: the profile
   logs `pluginCompatibilityWarning` and denies the mount, so the plugin is present on disk and
-  simply never loads. Five plugins were denied in the same profile at once
-  (`dsh-computer-use`, `dsh-deepseek-chat-import`, `dsh-experimental-computer-use-cua-driver-native`,
-  `@kyoukisu/dsh-rich-ui`, `euthyna`), which is why a single-plugin report of "incompatible" is
-  worth reading as a profile-wide version skew rather than a bug in this package.
-  The mechanism, read from `@deepseek-ai/dsh-app-boot/lib/index.js`: `unmetRequirements(fields,
+  simply never loads. The mechanism, read from `@deepseek-ai/dsh-app-boot/lib/index.js`: `unmetRequirements(fields,
   runtimeVersion)` walks every `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*` key in `peerDependencies`
   and calls `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`. There is no
   `engines.dsh` on this package, so that peer key is the whole gate.
+  **It is not a single-plugin fault, and counting it as one is a trap.** Measured the same day by
+  running the host's own `evaluatePluginCompatibility` over every declared dependency of that
+  profile: of the 12 packages present in `dependencies` but absent from `dsh.profile.bundles`,
+  **2 were refused by this same gate** — `@deepseek-ai/dsh-deepseek-chat-import` (pins
+  `0.2.2-rc.5` exactly) and `@kyoukisu/dsh-rich-ui` (`engines.dsh: ^0.2.0-rc.1 || ^0.2.1-rc.1`) —
+  while the remaining 9 were compatible and 3 declare no `dsh.bundle` at all. A user reporting one
+  plugin as incompatible is therefore usually reporting a profile-wide version skew; check the
+  others before touching this package.
+  **Do not fix a refusal by editing the installed manifest.** 🧪 The host has a first-class
+  mechanism: a profile-local `compatibility.json` mapping exact `package@version` keys to allowed
+  DSH versions, read by `readProfileCompatibility` before any plugin loads, written through
+  `setProfileVersionExemption(profileDir, packageVersion, runtimeVersion, enabled, acceptRisk)`
+  (`dsh plugin allow-version`, or the plugin manager's `list_version_exemptions` /
+  `set_version_exemption`). The grant is **exact-version only** — measured: with
+  `{"euthyna@0.11.1":["0.3.0-rc.2"]}` present, the shipped `0.11.1` becomes compatible
+  (`exempted: true`) while `0.11.2` is still refused, so it does not paper over the next bump.
+  Editing `node_modules/<pkg>/package.json` instead works only until the next install and leaves the
+  tree disagreeing with the registry; that edit was made here first and then reverted in favour of
+  the exemption.
   **The plugin code itself needed no change.** `.scratch/probe-plugin-030.mjs` mounts it against the
   real 0.3.0-rc.2 provider and reports both the skill and the command registered. Two differences
   from the 0.2.x probe are worth knowing before writing another one: 0.3.0-rc.2's provider

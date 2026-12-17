@@ -794,7 +794,7 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   `node_modules` is not on the module path, so `.scratch/asar-resolve.mjs` (a loader `resolve`
   hook) plus `.scratch/asar-register.mjs` map the bare `@deepseek-ai/*` specifiers into it.
   Run it with `ELECTRON_RUN_AS_NODE=1 "<the harness exe>" --import "file:///…/asar-register.mjs"
-  "…/probe-plugin-030.mjs"`. Verified API surface at that version: `inject = ["skills"]`,
+  "…/probe-plugin-030.mjs"`. Verified API surface at that version: `inject = ["skills", "commands"]`,
   `constructor(ctx, control, config = {})` with `control.signal` for disposal, and the unchanged
   frontmatter contract (`disable-model-invocation`, `user-invocable`, the legacy-key throw,
   `whenToUse` passthrough).

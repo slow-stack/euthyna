@@ -213,6 +213,42 @@ Not inferred. Do not re-research these.
   step from 0.9.1 took both editions without a rescue. The non-publishing rehearsal ran first
   (run `41936749751`, green), and PR #47 merged through `--admin` while `mergeStateStatus`
   read `BLOCKED` with no review approval — the earlier-releases pattern, not the #42–#45 one.
+- 🧪 `euthyna@0.11.0` published 2026-11-09 (push run `42677206648`: preflight, publish green,
+  GitHub release `euthyna 0.11.0` `publishedAt 2026-11-09T18:48:10Z`, author
+  `github-actions[bot]`; a dispatch rehearsal `42676969009` ran first). Checked from outside:
+  `npm view euthyna dist-tags` → `latest: 0.11.0`; shasum
+  `00fa1a1ac6b611d9d6e1e3c3a34d2a881d665ff7`, 845,306 unpacked bytes; attestations endpoint
+  200. **The run itself reads `cancelled`** because its `clawhub` job was cancelled at
+  `20:18:30Z` after the settle loop ran out — the npm publish and the GitHub release had
+  already happened at `18:48Z`. The ClawHub scan read `suspicious` from the first read and
+  never flipped: `euthyna` attempts 1–2 `Version not found`, then 25 reads
+  `fail|security.status_not_clean|suspicious|0.11.0`; `euthyna-en` attempts 1–10
+  `fail|security.status_not_clean|suspicious|0.11.0`, then the cancel.
+- 🧪 `euthyna@0.11.1` published 2026-11-11 (push run `43086562869`: preflight, publish green,
+  GitHub release `euthyna 0.11.1` `publishedAt 2026-11-11T19:22:35Z`, author
+  `github-actions[bot]`; the earlier dispatch run `43085899710` ran on `30958ac`, whose
+  `package.json` still says `0.11.0`, so it was a rehearsal of the older version). Checked
+  from outside: `npm view euthyna dist-tags` → `latest: 0.11.1`; shasum
+  `4498eac0e1d15b8d2b5433cfda6262c8b8f9082d`, 845,801 unpacked bytes; attestations endpoint
+  200. **This run is also `cancelled` for the same reason**: `clawhub` read `suspicious` with
+  `card.missing` and was cancelled at `20:57:02Z`. The release content was the skills.sh
+  work: glossed mode words in the slash picker, the install-event probe, the indexing
+  mechanism note, the bundled path-reference fix, and the self-coloured suffix-free badge.
+- 🧪 `euthyna@0.11.2` published 2026-12-21 (push run `50751713061`: preflight and publish
+  green, GitHub release `euthyna 0.11.2` `publishedAt` `2026-12-21T07:30:22Z`, author
+  `github-actions[bot]`; PR #58 merged through the normal merge path, `mergedBy` `modusensus`).
+  Checked from outside: `npm view euthyna dist-tags` → `latest: 0.11.2`; shasum
+  `090f9a88d09b32342fa95598986950cfa5167f9a`, 845,823 unpacked bytes; attestations endpoint
+  200; a temp-prefix install from the registry reports version `0.11.2` and its peer range
+  ends in `>=0.3.0-0 <0.3.1-0`. **This is the release that admits the DSH 0.3.x line** —
+  the 0.3.0-tuple peer branch, the 0.3.x admission matrix in `test/plugin.test.js`, and the
+  compatibility-record corrections in `AGENTS.md` (including the note that a refusal is
+  fixed through the profile's `compatibility.json` exact-version exemption, not by editing
+  the installed manifest). The `clawhub` job was still `in_progress` when this record was
+  written, and the locally read registry state at that moment was
+  `fail|security.status_not_clean|suspicious|0.11.2` for both slugs — the same
+  `security=suspicious` the two previous releases never got past. Do not write the listing
+  as landed until a later read says `decision=pass`.
 
 The same release merged differently: `gh pr merge --merge` succeeded on #42/#43/#44/#45 because
 `mergeStateStatus` read `CLEAN`, where earlier releases read `BLOCKED` and needed the web UI or
@@ -801,6 +837,16 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   Editing `node_modules/<pkg>/package.json` instead works only until the next install and leaves the
   tree disagreeing with the registry; that edit was made here first and then reverted in favour of
   the exemption.
+  🧪 That measurement was taken against the **pre-fix** `0.11.2`; the published `0.11.2` carries the
+  0.3.x peer branch, so it does not need the exemption at all. Measured 2026-12-21 on the installed
+  `0.11.2` with `compatibility.json` emptied to `{}`: `evaluatePluginCompatibility` reports
+  `ISSUE = NONE (compatible)` on runtime `0.3.0-rc.4`, the profile keeps `euthyna` in
+  `dsh.profile.bundles` (65 entries, index 64), `list_plugins` shows `fiberPhase: active`, and
+  `.scratch/probe-plugin-030.mjs` mounts it — 1 provider and 1 command registered, the packaged
+  skill discovered with `{"modelInvocable":false,"userInvocable":true}`, body loaded
+  (314 description chars), command handler returning `kind: success`. So the exemption is a
+  stop-gap for a version that predates the fix, and it can be revoked once the fixed version is
+  installed — both grants here were revoked and the profile stayed compatible.
   **The plugin code itself needed no change.** `.scratch/probe-plugin-030.mjs` mounts it against the
   real 0.3.0-rc.2 provider and reports both the skill and the command registered. Two differences
   from the 0.2.x probe are worth knowing before writing another one: 0.3.0-rc.2's provider

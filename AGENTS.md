@@ -759,19 +759,60 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   >=0.1.6-0 <0.2.0` is the convention in `dsh-skill-pack-security`. node-semver admits a
   prerelease only when some comparator shares its tuple *and* itself carries a prerelease tag,
   so a single `^0.1.5-rc.2` silently excludes `0.1.6-rc.*` and the user meets an `ERESOLVE`.
-  The 0.2.x tuples are covered with `-0` floors rather than a named tag
-  (`>=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.3.0-0`). A `-0` floor sorts below every prerelease
-  **of its own tuple**, so `>=0.2.1-0` admits `0.2.1-alpha.1` without a named tag — that is
-  the whole benefit, and it stops at the tuple boundary. It does **not** reach the next
-  tuple's prereleases: under the default rule `0.2.2-alpha.1` is still refused, because the
+  The 0.2.x and 0.3.x tuples are covered with `-0` floors rather than a named tag
+  (`>=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.3.1-0`). A `-0` floor sorts below
+  every prerelease **of its own tuple**, so `>=0.2.1-0` admits `0.2.1-alpha.1` without a named
+  tag — that is the whole benefit, and it stops at the tuple boundary. It does **not** reach the
+  next tuple's prereleases: under the default rule `0.2.2-alpha.1` is still refused, because the
   comparator that would admit it must share the 0.2.2 tuple. A check that passes
   `includePrerelease: true` — the host's `unmetRequirements`, the market's range check — admits it;
   npm's default rule, the one `npm install` actually uses, does not, and a range shipped on that
   basis alone means it installs under the host and throws `ERESOLVE` for the user. Give a new tuple
-  its own `-0` branch. `<0.3.0-0` keeps the next minor out until it is
+  its own `-0` branch. `<0.3.1-0` keeps the next patch out until it is
   actually checked. Keep the whole range under 256 characters — the plugin market's
   discovery cache rejects longer ones outright (`MAX_RANGE_LENGTH` in
-  `dshmarket/lib/discovery-compatibility.js`).
+  `dshmarket/lib/discovery-compatibility.js`); the current range is 151.
+
+- 🧪 **The 0.3.0 line was the same failure a second time, measured 2026-12-17 on `0.3.0-rc.2`.**
+  The host had moved to `0.3.0-rc.2` while the peer range still ended at `<0.3.0-0`, so
+  `euthyna@0.11.1` installed and was then refused at profile startup — the exact shape the 0.2.0
+  entry above records, one minor later. The warning is not an error and not a crash: the profile
+  logs `pluginCompatibilityWarning` and denies the mount, so the plugin is present on disk and
+  simply never loads. The mechanism, read from `@deepseek-ai/dsh-app-boot/lib/index.js`: `unmetRequirements(fields,
+  runtimeVersion)` walks every `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*` key in `peerDependencies`
+  and calls `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`. There is no
+  `engines.dsh` on this package, so that peer key is the whole gate.
+  **It is not a single-plugin fault, and counting it as one is a trap.** Measured the same day by
+  running the host's own `evaluatePluginCompatibility` over every declared dependency of that
+  profile: of the 12 packages present in `dependencies` but absent from `dsh.profile.bundles`,
+  **2 were refused by this same gate** — `@deepseek-ai/dsh-deepseek-chat-import` (pins
+  `0.2.2-rc.5` exactly) and `@kyoukisu/dsh-rich-ui` (`engines.dsh: ^0.2.0-rc.1 || ^0.2.1-rc.1`) —
+  while the remaining 9 were compatible and 3 declare no `dsh.bundle` at all. A user reporting one
+  plugin as incompatible is therefore usually reporting a profile-wide version skew; check the
+  others before touching this package.
+  **Do not fix a refusal by editing the installed manifest.** 🧪 The host has a first-class
+  mechanism: a profile-local `compatibility.json` mapping exact `package@version` keys to allowed
+  DSH versions, read by `readProfileCompatibility` before any plugin loads, written through
+  `setProfileVersionExemption(profileDir, packageVersion, runtimeVersion, enabled, acceptRisk)`
+  (`dsh plugin allow-version`, or the plugin manager's `list_version_exemptions` /
+  `set_version_exemption`). The grant is **exact-version only** — measured: with
+  `{"euthyna@0.11.1":["0.3.0-rc.2"]}` present, the shipped `0.11.1` becomes compatible
+  (`exempted: true`) while `0.11.2` is still refused, so it does not paper over the next bump.
+  Editing `node_modules/<pkg>/package.json` instead works only until the next install and leaves the
+  tree disagreeing with the registry; that edit was made here first and then reverted in favour of
+  the exemption.
+  **The plugin code itself needed no change.** `.scratch/probe-plugin-030.mjs` mounts it against the
+  real 0.3.0-rc.2 provider and reports both the skill and the command registered. Two differences
+  from the 0.2.x probe are worth knowing before writing another one: 0.3.0-rc.2's provider
+  constructor calls `ctx.inject(['execHosts'], …)`, so the minimal ctx from `probe-plugin.mjs`
+  throws and the new probe has to stub `inject`/`on`/`effect`/`logger`; and the asar's
+  `node_modules` is not on the module path, so `.scratch/asar-resolve.mjs` (a loader `resolve`
+  hook) plus `.scratch/asar-register.mjs` map the bare `@deepseek-ai/*` specifiers into it.
+  Run it with `ELECTRON_RUN_AS_NODE=1 "<the harness exe>" --import "file:///…/asar-register.mjs"
+  "…/probe-plugin-030.mjs"`. Verified API surface at that version: `inject = ["skills", "commands"]`,
+  `constructor(ctx, control, config = {})` with `control.signal` for disposal, and the unchanged
+  frontmatter contract (`disable-model-invocation`, `user-invocable`, the legacy-key throw,
+  `whenToUse` passthrough).
 - 🧪 Reproduce the mount without installing a profile: `node .scratch/probe-plugin.mjs` (needs
   an installed DSH — reach it by junctioning the app's `node_modules` into the repo, which
   `.gitignore` already covers). It calls `apply()` with a minimal ctx and drives the **real**

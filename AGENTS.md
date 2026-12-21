@@ -837,6 +837,16 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   Editing `node_modules/<pkg>/package.json` instead works only until the next install and leaves the
   tree disagreeing with the registry; that edit was made here first and then reverted in favour of
   the exemption.
+  🧪 That measurement was taken against the **pre-fix** `0.11.2`; the published `0.11.2` carries the
+  0.3.x peer branch, so it does not need the exemption at all. Measured 2026-12-21 on the installed
+  `0.11.2` with `compatibility.json` emptied to `{}`: `evaluatePluginCompatibility` reports
+  `ISSUE = NONE (compatible)` on runtime `0.3.0-rc.4`, the profile keeps `euthyna` in
+  `dsh.profile.bundles` (65 entries, index 64), `list_plugins` shows `fiberPhase: active`, and
+  `.scratch/probe-plugin-030.mjs` mounts it — 1 provider and 1 command registered, the packaged
+  skill discovered with `{"modelInvocable":false,"userInvocable":true}`, body loaded
+  (314 description chars), command handler returning `kind: success`. So the exemption is a
+  stop-gap for a version that predates the fix, and it can be revoked once the fixed version is
+  installed — both grants here were revoked and the profile stayed compatible.
   **The plugin code itself needed no change.** `.scratch/probe-plugin-030.mjs` mounts it against the
   real 0.3.0-rc.2 provider and reports both the skill and the command registered. Two differences
   from the 0.2.x probe are worth knowing before writing another one: 0.3.0-rc.2's provider

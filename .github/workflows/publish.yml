@@ -176,8 +176,12 @@ jobs:
       cancel-in-progress: false
     # The registry settles on the order of tens of minutes (see the verify
     # step's note), so this job waits; the ceiling keeps a wedged read from
-    # hanging a release forever.
-    timeout-minutes: 90
+    # hanging a release forever. It must stay above the verify step's own
+    # deadline (total_budget, 100 min) with room for the steps around it —
+    # measured 2026-12-21: the old 90-minute ceiling sat BELOW the 125-minute
+    # wait the attempt count implied, so the runner cancelled the job mid-verify
+    # and the second slug was never read at all.
+    timeout-minutes: 120
     env:
       CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
     steps:
@@ -307,30 +311,56 @@ jobs:
       # the budget runs out, so a genuine rejection costs a bounded wait instead
       # of a wrong verdict — the alternative is mistaking an in-flight scan for a
       # decision, which reports a healthy release as dead.
+      #
+      # ⚠️ The budget is a deadline, not an attempt count. It used to be
+      # `attempts=25` x `settle_seconds=150` per slug, which is 125 minutes for
+      # two slugs against this job's 90-minute ceiling — measured 2026-12-21 on
+      # v0.11.2 (run 50751713061): the Chinese slug spent its whole 25 attempts
+      # reading `fail|security.status_not_clean`, the English one reached
+      # attempt 11, and the runner cancelled the job at 09:00:46 with
+      # `The operation was canceled` — no verdict for the second slug at all, and
+      # the first slug's real failure reported as a timeout. An attempt count
+      # silently becomes an unbounded wait the moment the settle interval or the
+      # slug count changes; a wall-clock deadline derived from the job ceiling
+      # cannot.
       - name: Verify the ClawHub listing reached decision=pass
         run: |
           PKG="$(node -p "require('./package.json').version")"
-          attempts=25
+          slugs="euthyna euthyna-en"
+          n_slugs=$(printf '%s' "$slugs" | wc -w)
           settle_seconds=150
+          # 100 minutes of waiting across both slugs, inside a 120-minute job
+          # ceiling: the remaining 20 cover checkout, CLI install, login,
+          # publish and the per-slug `latest` read. Worst case is therefore
+          # 100 min of waiting, not the 125 the old attempt count implied.
+          total_budget=6000
+          per_slug_budget=$(( total_budget / n_slugs ))
           failed=0
 
-          for slug in euthyna euthyna-en; do
+          for slug in $slugs; do
             passed=0
-            for i in $(seq 1 "$attempts"); do
+            deadline=$(( $(date +%s) + per_slug_budget ))
+            i=0
+            while :; do
+              i=$(( i + 1 ))
               out="$( { clawhub skill verify "$slug" --version "$PKG" 2>&1 || true; } | node tools/clawhub-listing.mjs )"
               decision="$(printf '%s' "$out" | cut -d'|' -f1)"
               reasons="$(printf '%s' "$out" | cut -d'|' -f2)"
               security="$(printf '%s' "$out" | cut -d'|' -f3)"
-              echo "attempt $i/$attempts: $slug@$PKG decision=$decision security=$security reasons=$reasons"
+              elapsed=$(( per_slug_budget - (deadline - $(date +%s)) ))
+              echo "attempt $i (${elapsed}s/${per_slug_budget}s): $slug@$PKG decision=$decision security=$security reasons=$reasons"
               if [ "$decision" = "pass" ]; then
                 passed=1
+                break
+              fi
+              if [ "$(date +%s)" -ge "$deadline" ]; then
+                echo "::error::$slug@$PKG never reached decision=pass within ${per_slug_budget}s (last read: $out)"
                 break
               fi
               sleep "$settle_seconds"
             done
 
             if [ "$passed" != "1" ]; then
-              echo "::error::$slug@$PKG never reached decision=pass within the budget (last read: $out)"
               failed=1
               continue
             fi

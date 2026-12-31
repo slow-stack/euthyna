@@ -76,19 +76,20 @@ describe('the declared peer stays resolvable on prerelease harness builds', () =
     assert.equal(peerDependenciesMeta?.['@deepseek-ai/dsh-skill-filesystem']?.optional, true, 'the CLI install must not pull the harness in');
   });
 
-  test('the range reaches the 0.3.x harness line and stays readable by the market', async () => {
-    // Two separate ceilings have now bitten this package, once per harness minor.
+  test('the range reaches the 0.3.x and 0.4.x harness lines and stays readable by the market', async () => {
+    // Three ceilings have now bitten this package, once per harness minor.
     // The host checks the peer range against its OWN version (app-boot's
     // unmetRequirements), so a range that stopped at 0.1.x denied the plugin at
     // install time; the same thing happened again on 0.3.0-rc.2, where a range
     // ending at `<0.3.0-0` left the plugin installed but refused at profile
-    // startup. And the plugin market's discovery cache refuses a range over
+    // startup; and a third time on 0.4.0-rc.2, where the range ended at
+    // `<0.3.1-0`. And the plugin market's discovery cache refuses a range over
     // MAX_RANGE_LENGTH = 256 characters outright (dshmarket's
     // discovery-compatibility.js), so widening past that trades one silent
     // rejection for another. Neither failure shows up as a test elsewhere.
     const { peerDependencies } = await pkg();
     const range = peerDependencies?.['@deepseek-ai/dsh-skill-filesystem'];
-    for (const tuple of ['0.2.', '0.3.']) {
+    for (const tuple of ['0.2.', '0.3.', '0.4.']) {
       assert.ok(new RegExp(`[><]=\\s*${tuple.replace('.', '\\.')}`).test(range),
         `the ${tuple}x harness line must have its own branch: ${range}`);
     }
@@ -109,20 +110,23 @@ describe('the declared peer stays resolvable on prerelease harness builds', () =
     const { peerDependencies } = await pkg();
     const range = peerDependencies?.['@deepseek-ai/dsh-skill-filesystem'];
     for (const version of ['0.1.6-rc.0', '0.1.7-rc.1', '0.2.0-rc.1', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1', '0.2.5',
-      '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0']) {
+      '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0',
+      '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0']) {
       assert.ok(satisfies(version, range, { includePrerelease: true }),
         `the harness at ${version} must be admitted: ${range}`);
     }
     // The default rule has to admit the plain releases and the prereleases whose
     // tuple has its own branch. This is the rule `npm install` applies.
     for (const version of ['0.1.6-0', '0.1.7-0', '0.2.0-0', '0.2.1-0', '0.2.1-rc.2', '0.2.1',
-      '0.3.0-0', '0.3.0-rc.2', '0.3.0']) {
+      '0.3.0-0', '0.3.0-rc.2', '0.3.0',
+      '0.4.0-0', '0.4.0-rc.2', '0.4.0']) {
       assert.ok(satisfies(version, range, { includePrerelease: false }),
         `npm's own rule must admit ${version}, or the install fails with ERESOLVE: ${range}`);
     }
-    // 0.3.1 was never checked, so its own tuple stays out — the same boundary the
-    // `<0.3.0-0` ceiling drew for the 0.3 line before this change.
-    for (const version of ['0.0.9', '0.1.1', '0.3.1-0', '0.3.1-rc.1', '0.3.1', '0.4.0-0', '0.4.0', '1.0.0']) {
+    // 0.3.1 and 0.4.1 were never checked, so their own tuples stay out — the
+    // same boundary the `<0.3.0-0` ceiling drew for the 0.3 line before it was
+    // widened.
+    for (const version of ['0.0.9', '0.1.1', '0.3.1-0', '0.3.1-rc.1', '0.3.1', '0.4.1-0', '0.4.1-rc.1', '0.4.1', '0.5.0-0', '0.5.0', '1.0.0']) {
       assert.ok(!satisfies(version, range, { includePrerelease: true }),
         `${version} was never checked and must stay out: ${range}`);
     }

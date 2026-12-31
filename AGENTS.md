@@ -795,8 +795,8 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   >=0.1.6-0 <0.2.0` is the convention in `dsh-skill-pack-security`. node-semver admits a
   prerelease only when some comparator shares its tuple *and* itself carries a prerelease tag,
   so a single `^0.1.5-rc.2` silently excludes `0.1.6-rc.*` and the user meets an `ERESOLVE`.
-  The 0.2.x and 0.3.x tuples are covered with `-0` floors rather than a named tag
-  (`>=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.3.1-0`). A `-0` floor sorts below
+  The 0.2.x through 0.4.x tuples are covered with `-0` floors rather than a named tag
+  (`>=0.2.0-0 <0.2.1-0 || >=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.3.1-0 || >=0.4.0-0 <0.4.1-0`). A `-0` floor sorts below
   every prerelease **of its own tuple**, so `>=0.2.1-0` admits `0.2.1-alpha.1` without a named
   tag — that is the whole benefit, and it stops at the tuple boundary. It does **not** reach the
   next tuple's prereleases: under the default rule `0.2.2-alpha.1` is still refused, because the
@@ -804,10 +804,11 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   `includePrerelease: true` — the host's `unmetRequirements`, the market's range check — admits it;
   npm's default rule, the one `npm install` actually uses, does not, and a range shipped on that
   basis alone means it installs under the host and throws `ERESOLVE` for the user. Give a new tuple
-  its own `-0` branch. `<0.3.1-0` keeps the next patch out until it is
+  its own `-0` branch. `<0.4.1-0` keeps the next patch out until it is
   actually checked. Keep the whole range under 256 characters — the plugin market's
   discovery cache rejects longer ones outright (`MAX_RANGE_LENGTH` in
-  `dshmarket/lib/discovery-compatibility.js`); the current range is 151.
+  `dshmarket/lib/discovery-compatibility.js`); the range is 173 characters since the 0.4.x branch
+  was added on 2026-12-31.
 
 - 🧪 **The 0.3.0 line was the same failure a second time, measured 2026-12-17 on `0.3.0-rc.2`.**
   The host had moved to `0.3.0-rc.2` while the peer range still ended at `<0.3.0-0`, so
@@ -859,6 +860,26 @@ is faithful — that is a reading job, and a mechanical stand-in would only manu
   `constructor(ctx, control, config = {})` with `control.signal` for disposal, and the unchanged
   frontmatter contract (`disable-model-invocation`, `user-invocable`, the legacy-key throw,
   `whenToUse` passthrough).
+- 🧪 **The 0.4.0 line was the same failure a third time, measured 2026-12-31 on `0.4.0-rc.2`.**
+  The host had moved to `0.4.0-rc.2` while the peer range of the published `0.11.2` still ended at
+  `<0.3.1-0`, so `euthyna@0.11.2` installed, stayed listed in `dsh.profile.bundles`, and was
+  refused at profile startup again (`evaluatePluginCompatibility` returns the same
+  `requirements: {"@deepseek-ai/dsh-skill-filesystem": …}` issue on runtime `0.4.0-rc.2`;
+  `loadProfileDirectory` reports 58 layers and the refusal among its `skippedBundles`, so no
+  euthyna provider or command is registered). The profile's `compatibility.json` had been
+  emptied to `{}` by the upgrade — the previous exact-version grants named `0.3.0-rc.2` /
+  `0.3.0-rc.4` and do not apply to a newer runtime or a newer plugin version. The process that
+  reported the symptom had already been restarted onto 0.4.0-rc.2 before the refusal could be
+  observed live; the host's own compatibility probe on the installed tree is the evidence for it.
+  **The plugin code still needs no change.** `.scratch/probe-plugin-030.mjs`, run under
+  `ELECTRON_RUN_AS_NODE=1` against the 0.4.0-rc.2 asar, mounts the plugin and reports
+  `inject = ["skills","commands"]`, 1 provider and 1 command registered, the packaged skill
+  discovered with `{"modelInvocable":false,"userInvocable":true}` (`euthyna` plus the English
+  edition), and the `/euthyna` handler returning `kind: success`. The fix is one more `-0`
+  branch on the peer range — `|| >=0.4.0-0 <0.4.1-0` — with the 0.4.x admission matrix in
+  `test/plugin.test.js`; `<0.4.1-0` keeps 0.4.1 out until it is checked, the same boundary rule
+  as before. Exemption remains a stop-gap, not a fix: the 0.3.x gate-clearing grants were
+  cleared by the upgrade itself.
 - 🧪 Reproduce the mount without installing a profile: `node .scratch/probe-plugin.mjs` (needs
   an installed DSH — reach it by junctioning the app's `node_modules` into the repo, which
   `.gitignore` already covers). It calls `apply()` with a minimal ctx and drives the **real**
